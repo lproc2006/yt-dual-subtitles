@@ -1,5 +1,13 @@
 // popup 控制面板
 const $ = id => document.getElementById(id);
+let previewTab;
+
+function updateRangeLabel(input) {
+  const percent = `${input.value}%`;
+  const label = input.id === "position" ? `距底部 ${percent}` : percent;
+  $(`${input.id}-label`).textContent = label;
+  input.setAttribute("aria-valuetext", label);
+}
 
 function refresh() {
   chrome.storage.sync.get(["enabled", "mode", "targetLang", "settings"], prefs => {
@@ -8,8 +16,11 @@ function refresh() {
     $("direction").value = prefs.targetLang || "auto";
     const s = prefs.settings || {};
     $("style").value = s.style || "cinema";
-    $("fontsize").value = s.fontSize || 100;
-    $("fontsize-label").textContent = (s.fontSize || 100) + "%";
+    $("source-fontsize").value = s.sourceFontSize ?? (s.fontSize || 100);
+    $("translation-fontsize").value = s.translationFontSize ?? (s.fontSize || 100);
+    $("line-order").value = s.lineOrder === "translation-first" ? "translation-first" : "source-first";
+    $("position").value = s.bottomOffset ?? $("position").defaultValue;
+    document.querySelectorAll('input[type="range"]').forEach(updateRangeLabel);
     $("background").value = s.background || "none";
   });
   updateStatus();
@@ -69,17 +80,40 @@ $("mode").addEventListener("change", e => {
   chrome.storage.sync.set({ mode: e.target.value });
 });
 
+function readStyleSettings() {
+  return {
+    style: $("style").value,
+    sourceFontSize: $("source-fontsize").valueAsNumber,
+    translationFontSize: $("translation-fontsize").valueAsNumber,
+    lineOrder: $("line-order").value,
+    bottomOffset: $("position").valueAsNumber,
+    background: $("background").value,
+  };
+}
+
 function updateSettings() {
+  const changes = readStyleSettings();
   chrome.storage.sync.get("settings", prefs => {
-    const s = { ...(prefs.settings || {}), style: $("style").value, fontSize: Number($("fontsize").value), background: $("background").value };
-    chrome.storage.sync.set({ settings: s });
+    chrome.storage.sync.set({ settings: { ...prefs.settings, ...changes } });
   });
 }
 
+function previewSettings() {
+  const settings = readStyleSettings();
+  previewTab ??= chrome.tabs.query({ active: true, currentWindow: true }).then(([tab]) => tab);
+  previewTab.then(tab => {
+    if (tab?.id) return chrome.tabs.sendMessage(tab.id, { type: "yt-ds-preview-settings", settings });
+  }).catch(() => { /* 没有打开视频页时仍可保存设置 */ });
+}
+
 $("style").addEventListener("change", updateSettings);
-$("fontsize").addEventListener("input", e => {
-  $("fontsize-label").textContent = e.target.value + "%";
-  updateSettings();
+$("line-order").addEventListener("change", updateSettings);
+document.querySelectorAll('input[type="range"]').forEach(input => {
+  input.addEventListener("input", () => {
+    updateRangeLabel(input);
+    previewSettings();
+  });
+  input.addEventListener("change", updateSettings);
 });
 $("background").addEventListener("change", updateSettings);
 

@@ -84,7 +84,9 @@ User-visible handles:
 | Direction | `#direction` values `auto`, `zh-CN`, `en` |
 | Mode | `#mode` values `dual`, `translated` |
 | Style | `#style` values `cinema`, `minimal` |
-| Font | `#fontsize` range 80–160 step 10, label `#fontsize-label` |
+| Source font | `#source-fontsize` range 80–160 step 10 |
+| Translation font | `#translation-fontsize` range 80–160 step 10 |
+| Line order | `#line-order` values `source-first`, `translation-first` |
 | Background | `#background` values `none`, `translucent`, `solid` |
 | Status | `#status` |
 | Export format | `input[name="fmt"]` values `dual`, `translated`, `source` |
@@ -96,7 +98,7 @@ User-visible handles:
 | Overlay status | `#yt-ds-overlay .yt-ds-status` |
 | Injected bridge | `#yt-ds-main-world-v3` |
 
-The overlay carries `data-style` (`cinema` or `minimal`), `data-bg` (`none`, `translucent`, or `solid`), and inline `--font-scale` (`1.00` at 100%, `1.40` at 140%). Content-script messages `yt-ds-get-state`, `yt-ds-set-enabled`, `yt-ds-retranslate`, and `yt-ds-export` exist, but proof goes through the popup controls and the overlay, not those messages.
+The overlay carries `data-style` (`cinema` or `minimal`), `data-bg` (`none`, `translucent`, or `solid`), and inline `--source-font-scale` and `--translation-font-scale` (`1.00` at 100%, `1.40` at 140%). Content-script messages `yt-ds-get-state`, `yt-ds-set-enabled`, `yt-ds-retranslate`, and `yt-ds-export` exist, but proof goes through the popup controls and the overlay, not those messages.
 
 Default watch URL, from `store/REVIEW_NOTES.md`: `https://www.youtube.com/watch?v=v4F1gFy-hqg`. Override with `YTDS_WATCH_URL`. The Chinese sample in that note is `https://www.youtube.com/watch?v=0-Rr2iho6CI`.
 
@@ -106,7 +108,7 @@ Open the watch page and wait until `#yt-ds-overlay` and `#yt-ds-main-world-v3` e
 node .cursor/skills/verify-yt-dual-subtitles/bin/verify-ytds.mjs open-watch
 ```
 
-Apply popup style. The command waits until the overlay dataset and `--font-scale` match, then prints the controls, the overlay, and `chrome.storage.sync`:
+Apply popup style. The command sets both font sliders with `--font-size` and prints the controls, the overlay, and `chrome.storage.sync`:
 
 ```sh
 node .cursor/skills/verify-yt-dual-subtitles/bin/verify-ytds.mjs popup-set --style cinema --font-size 100 --background none
@@ -131,7 +133,7 @@ node .cursor/skills/verify-yt-dual-subtitles/bin/verify-ytds.mjs drive export
 node .cursor/skills/verify-yt-dual-subtitles/bin/verify-ytds.mjs drive whisper
 ```
 
-`drive style-cache` is the journey that sets 影院/100%/无, then 简洁/140%/实心, then clears the local translation cache, and writes evidence. Exit `0` only when the overlay, `chrome.storage.sync`, the clear-cache status, and an empty `chrome.storage.local` all match. Exit `2` from the other drives means an unmet precondition (bot wall, no caption file, local service down). That is not a pass. Do not weaken the expected cue text or the downloaded Markdown to make them pass.
+`drive style-cache` changes the sizes from 100% for both lines to 140% for the source and 120% for the translation, moves the translation above the source, changes the preset and background, and clears the local translation cache. Exit `0` only when the overlay, `chrome.storage.sync`, the clear-cache status, and an empty `chrome.storage.local` all match. Exit `2` from the other drives means an unmet precondition (bot wall, no caption file, local service down). That is not a pass. Do not weaken the expected cue text or the downloaded Markdown to make them pass.
 
 Fast unit gate, from a clean checkout. Exit status is the test runner's status. `server/cache/` and `server/cache-v3/` stay gitignored. Tests that need caption JSON read `tests/fixtures/` instead, so `node --test` passes without those caches.
 
@@ -154,8 +156,8 @@ Proof artifacts are written under `.cursor/skills/verify-yt-dual-subtitles/artif
 `drive style-cache` writes:
 
 - `watch.json` — watch URL, playability, caption track count, overlay status, whether the main-world script and overlay mounted.
-- `baseline.json` — popup controls and overlay after 影院 / 100% / 无（描边）. Expect `data-style=cinema`, `data-bg=none`, `--font-scale=1.00`.
-- `changed.json` — the same after 简洁 / 140% / 实心黑底. Expect `data-style=minimal`, `data-bg=solid`, `--font-scale=1.40`, and `chrome.storage.sync` `settings` `{ style: "minimal", fontSize: 140, background: "solid" }`.
+- `baseline.json` records the cinema preset, no background, both font scales at `1.00`, and the source cue first.
+- `changed.json` records the minimal preset, solid background, font scales `1.40` and `1.20`, and the translation cue first. Storage should show `sourceFontSize: 140`, `translationFontSize: 120`, and `lineOrder: "translation-first"`.
 - `cache-clear.json` — `#status` containing `本地翻译缓存已清除` and `localKeys: []`.
 - `ax-popup.txt`, `ax-youtube.txt` — accessibility role and name lines. The popup tree includes `双语字幕助手`.
 - `popup.png`, `youtube.png` — screenshots of the popup document and the watch page after the change.

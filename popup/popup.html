@@ -38,8 +38,23 @@
     </select>
   </label>
   <label class="row">
-    <span>字号 <span id="fontsize-label">100%</span></span>
-    <input type="range" id="fontsize" min="80" max="160" step="10" value="100">
+    <span>原文字号 <span id="source-fontsize-label" aria-hidden="true">100%</span></span>
+    <input type="range" id="source-fontsize" min="80" max="160" step="10" value="100" aria-valuetext="100%">
+  </label>
+  <label class="row">
+    <span>译文字号 <span id="translation-fontsize-label" aria-hidden="true">100%</span></span>
+    <input type="range" id="translation-fontsize" min="80" max="160" step="10" value="100" aria-valuetext="100%">
+  </label>
+  <label class="row">
+    <span>上下顺序</span>
+    <select id="line-order">
+      <option value="source-first" selected>原文在上，译文在下</option>
+      <option value="translation-first">译文在上，原文在下</option>
+    </select>
+  </label>
+  <label class="row">
+    <span>字幕位置 <span id="position-label" aria-hidden="true">距底部 12%</span></span>
+    <input type="range" id="position" min="0" max="30" step="1" value="12" aria-valuetext="距底部 12%">
   </label>
   <label class="row">
     <span>背景</span>

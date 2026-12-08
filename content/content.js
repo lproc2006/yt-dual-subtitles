@@ -973,6 +973,11 @@
     } else if (message?.type === "yt-ds-set-enabled") {
       applyEnabled(message.enabled);
       sendResponse({ ok: true, enabled: state.enabled });
+    } else if (message?.type === "yt-ds-preview-settings") {
+      if (state.enabled && state.videoId) {
+        renderer.applySettings({ ...state.settings, ...message.settings });
+      }
+      sendResponse({ ok: true });
     } else if (message?.type === "yt-ds-retranslate") {
       const videoId = getVideoId();
       if (videoId && state.sourceLang && state.actualTarget) {
