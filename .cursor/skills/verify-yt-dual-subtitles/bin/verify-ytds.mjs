@@ -222,7 +222,9 @@ const overlayExpression = `(() => {
     translation: document.querySelector("#yt-ds-overlay .yt-ds-translation")?.innerText || "",
     style: root?.dataset?.style || "",
     background: root?.dataset?.bg || "",
-    fontScale: root?.style?.getPropertyValue("--font-scale")?.trim() || "",
+    sourceFontScale: root?.style.getPropertyValue("--source-font-scale").trim() || "",
+    translationFontScale: root?.style.getPropertyValue("--translation-font-scale").trim() || "",
+    lineOrder: root?.firstElementChild?.classList.contains("yt-ds-translation") ? "translation-first" : "source-first",
     playability: player?.playabilityStatus
       ? { status: player.playabilityStatus.status, reason: player.playabilityStatus.reason || "" }
       : null,
@@ -364,41 +366,55 @@ function fontScaleFor(fontSize) {
   return (Number(fontSize) / 100).toFixed(2);
 }
 
-async function popupSet(run, { style, fontSize, background }) {
+async function popupSet(run, {
+  style, fontSize, background, sourceFontSize = fontSize, translationFontSize = fontSize, lineOrder = "source-first",
+}) {
   const popup = await ensurePopup(run);
   try {
     const controls = await evaluate(popup.session, `(() => {
       const style = document.querySelector("#style");
       const background = document.querySelector("#background");
-      const fontsize = document.querySelector("#fontsize");
+      const sourceFont = document.querySelector("#source-fontsize");
+      const translationFont = document.querySelector("#translation-fontsize");
+      const lineOrder = document.querySelector("#line-order");
       style.value = ${JSON.stringify(style)};
-      style.dispatchEvent(new Event("change", { bubbles: true }));
       background.value = ${JSON.stringify(background)};
-      background.dispatchEvent(new Event("change", { bubbles: true }));
-      fontsize.value = ${JSON.stringify(String(fontSize))};
-      fontsize.dispatchEvent(new Event("input", { bubbles: true }));
+      lineOrder.value = ${JSON.stringify(lineOrder)};
+      sourceFont.value = ${JSON.stringify(String(sourceFontSize))};
+      translationFont.value = ${JSON.stringify(String(translationFontSize))};
+      sourceFont.dispatchEvent(new Event("input", { bubbles: true }));
+      translationFont.dispatchEvent(new Event("input", { bubbles: true }));
+      lineOrder.dispatchEvent(new Event("change", { bubbles: true }));
       return {
         style: style.value,
         background: background.value,
-        fontSize: fontsize.value,
-        label: document.querySelector("#fontsize-label").textContent,
+        sourceFontSize: sourceFont.valueAsNumber,
+        translationFontSize: translationFont.valueAsNumber,
+        sourceLabel: document.querySelector("#source-fontsize-label").textContent,
+        translationLabel: document.querySelector("#translation-fontsize-label").textContent,
+        lineOrder: lineOrder.value,
         mode: document.querySelector("#mode").value,
       };
     })()`);
-    const expectedScale = fontScaleFor(fontSize);
     const started = Date.now();
     let overlay = null;
+    let stored = null;
     while (Date.now() - started < 8000) {
       overlay = await readOverlay(run);
+      stored = await evaluate(popup.session, `chrome.storage.sync.get(["settings", "mode"])`);
       if (
         overlay.style === style
         && overlay.background === background
-        && overlay.fontScale === expectedScale
+        && overlay.sourceFontScale === fontScaleFor(sourceFontSize)
+        && overlay.translationFontScale === fontScaleFor(translationFontSize)
+        && overlay.lineOrder === lineOrder
+        && stored.settings?.sourceFontSize === sourceFontSize
+        && stored.settings?.translationFontSize === translationFontSize
+        && stored.settings?.lineOrder === lineOrder
       ) break;
       await delay(150);
     }
-    const stored = await evaluate(popup.session, `new Promise((resolve) => chrome.storage.sync.get(["settings", "mode"], resolve))`);
-    return { controls, overlay, stored, expectedScale };
+    return { controls, overlay, stored };
   } finally {
     popup.session.close();
   }
@@ -511,7 +527,9 @@ function unmet(feature, payload) {
 async function driveStyleCache(run) {
   const watch = await openWatch(run);
   const baseline = await popupSet(run, { style: "cinema", fontSize: 100, background: "none" });
-  const changed = await popupSet(run, { style: "minimal", fontSize: 140, background: "solid" });
+  const changed = await popupSet(run, {
+    style: "minimal", sourceFontSize: 140, translationFontSize: 120, lineOrder: "translation-first", background: "solid",
+  });
   const cleared = await popupClick(run, "clear-cache");
   const dir = evidenceDir("style-cache");
   writeJson(path.join(dir, "watch.json"), watch);
@@ -532,10 +550,22 @@ async function driveStyleCache(run) {
   const failures = [];
   const expect = (ok, message) => { if (!ok) failures.push(message); };
   expect(watch.overlay === true && watch.mainWorld === true, "content script did not mount #yt-ds-overlay and #yt-ds-main-world-v3");
-  expect(baseline.overlay?.style === "cinema" && baseline.overlay?.background === "none" && baseline.overlay?.fontScale === "1.00", `baseline overlay was ${baseline.overlay?.style}/${baseline.overlay?.background}/${baseline.overlay?.fontScale}`);
-  expect(changed.controls?.style === "minimal" && changed.controls?.label === "140%" && changed.controls?.background === "solid", `popup controls were ${JSON.stringify(changed.controls)}`);
-  expect(changed.overlay?.style === "minimal" && changed.overlay?.background === "solid" && changed.overlay?.fontScale === "1.40", `changed overlay was ${changed.overlay?.style}/${changed.overlay?.background}/${changed.overlay?.fontScale}`);
-  expect(changed.stored?.settings?.style === "minimal" && changed.stored?.settings?.fontSize === 140 && changed.stored?.settings?.background === "solid", `storage.sync settings were ${JSON.stringify(changed.stored?.settings)}`);
+  const before = baseline.overlay;
+  expect(before?.style === "cinema" && before.background === "none"
+    && before.sourceFontScale === "1.00" && before.translationFontScale === "1.00" && before.lineOrder === "source-first",
+  `baseline overlay was ${JSON.stringify(before)}`);
+  const controls = changed.controls;
+  expect(controls?.style === "minimal" && controls.background === "solid" && controls.sourceLabel === "140%"
+    && controls.translationLabel === "120%" && controls.lineOrder === "translation-first",
+  `popup controls were ${JSON.stringify(controls)}`);
+  const after = changed.overlay;
+  expect(after?.style === "minimal" && after.background === "solid" && after.sourceFontScale === "1.40"
+    && after.translationFontScale === "1.20" && after.lineOrder === "translation-first",
+  `changed overlay was ${JSON.stringify(after)}`);
+  const settings = changed.stored?.settings;
+  expect(settings?.style === "minimal" && settings.background === "solid" && settings.sourceFontSize === 140
+    && settings.translationFontSize === 120 && settings.lineOrder === "translation-first",
+  `storage.sync settings were ${JSON.stringify(settings)}`);
   expect(String(cleared.status || "").includes("本地翻译缓存已清除"), `cache status was ${cleared.status}`);
   expect(Array.isArray(cleared.localKeys) && cleared.localKeys.length === 0, `storage.local keys were ${JSON.stringify(cleared.localKeys)}`);
   expect(axPopup.includes("双语字幕助手"), "popup accessibility tree missing 双语字幕助手");

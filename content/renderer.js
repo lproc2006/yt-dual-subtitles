@@ -73,8 +73,18 @@
       if (!this.ensure()) return;
       this.root.dataset.style = settings.style === "minimal" ? "minimal" : "cinema";
       this.root.dataset.bg = ["translucent", "solid"].includes(settings.background) ? settings.background : "none";
-      const size = Math.min(160, Math.max(80, Number(settings.fontSize) || 100));
-      this.root.style.setProperty("--font-scale", (size / 100).toFixed(2));
+      for (const [property, fontSize] of [
+        ["--source-font-scale", settings.sourceFontSize],
+        ["--translation-font-scale", settings.translationFontSize],
+      ]) {
+        const size = Math.min(160, Math.max(80, Number(fontSize ?? settings.fontSize) || 100));
+        this.root.style.setProperty(property, (size / 100).toFixed(2));
+      }
+      const firstCue = settings.lineOrder === "translation-first" ? this.translationEl : this.sourceEl;
+      if (this.root.firstElementChild !== firstCue) this.root.prepend(firstCue);
+      const bottomOffset = Number(settings.bottomOffset ?? 12);
+      const position = Number.isFinite(bottomOffset) ? Math.min(30, Math.max(0, bottomOffset)) : 12;
+      this.root.style.setProperty("--subtitle-bottom", `${position}%`);
     }
 
     setStatus(message) {

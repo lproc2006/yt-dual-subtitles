@@ -1,9 +1,10 @@
 /* YouTube 双语字幕 overlay（专业字幕样式，支持影院/简洁预设） */
 #yt-ds-overlay {
-  --font-scale: 1;
+  --source-font-scale: 1;
+  --translation-font-scale: 1;
   --sub-bg: none;
   position: absolute;
-  bottom: 12%;
+  bottom: var(--subtitle-bottom, 12%);
   left: 50%;
   transform: translateX(-50%);
   z-index: 9999;
@@ -19,7 +20,7 @@
 
 /* 原文行（视觉权重低，略小） */
 #yt-ds-overlay .yt-ds-source {
-  font-size: calc(17px * var(--font-scale));
+  font-size: calc(17px * var(--source-font-scale));
   line-height: 1.5;
   color: rgba(255, 255, 255, 0.92);
   border-radius: 3px;
@@ -35,7 +36,7 @@
 
 /* 译文主字幕（更大更醒目） */
 #yt-ds-overlay .yt-ds-translation {
-  font-size: calc(25px * var(--font-scale));
+  font-size: calc(25px * var(--translation-font-scale));
   font-weight: 500;
   line-height: 1.5;
   color: #fff;
